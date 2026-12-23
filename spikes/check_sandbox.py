@@ -41,6 +41,53 @@ network_policies:
       - path: /usr/local/bin/python3.13
 """
 
+# Runs inside the sandbox, around each command: guard.py SECONDS COMMAND...
+# It stops the command after SECONDS, then stops everything the command left
+# running. OpenShell's own timeout leaves processes behind, and Linux's
+# `timeout` can't help: it signals a process group, which OpenShell forbids.
+GUARD = """\
+import ctypes, glob, os, signal, subprocess, sys, time
+
+def descendants():
+    parents = {}
+    for path in glob.glob("/proc/[0-9]*/stat"):
+        try:
+            state, parent = open(path).read().rpartition(")")[2].split()[:2]
+        except OSError:
+            continue  # it ended while we were looking
+        if state != "Z":
+            parents[int(path.split("/")[2])] = int(parent)
+    found = {os.getpid()}
+    while new := {pid for pid, parent in parents.items() if parent in found} - found:
+        found |= new
+    return found - {os.getpid()}
+
+# Become the parent of orphaned descendants (PR_SET_CHILD_SUBREAPER), so that
+# a process can't get away by detaching itself.
+if ctypes.CDLL(None).prctl(36, 1, 0, 0, 0) != 0:
+    sys.exit("guard: prctl failed")
+
+command = subprocess.Popen(sys.argv[2:])
+try:
+    code = command.wait(float(sys.argv[1]))
+except subprocess.TimeoutExpired:
+    code = 124
+
+for attempt in range(50):
+    left = descendants()
+    if not left:
+        break
+    for pid in left:
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+    time.sleep(0.05)
+else:
+    sys.exit("guard: some processes could not be stopped")
+sys.exit(code if code >= 0 else 128 - code)
+"""
+
 
 # --- Helpers ---------------------------------------------------------------
 
@@ -62,14 +109,12 @@ def must(*args, timeout=120):
 def in_sandbox(*command, timeout=30):
     """Run a command in the sandbox.
 
-    Linux's `timeout` runs inside the sandbox, because OpenShell's own timeout
-    can leave processes running. It stops the command and its background
-    processes, and forces them to stop 2 seconds later if they ignore that.
-    The two longer timeouts are safety nets.
+    GUARD enforces `timeout`. The two longer timeouts are safety nets. Python's
+    -I option stops files in the sandbox from replacing the modules GUARD uses.
     """
     return run("openshell", "sandbox", "exec", "--name", NAME, "--no-tty",
                "--no-login-shell", "--timeout", str(timeout + 10), "--",
-               "timeout", "-k", "2", str(timeout), *command,
+               "python3", "-I", "-c", GUARD, str(timeout), *command,
                timeout=timeout + 30)
 
 
@@ -99,11 +144,13 @@ def check_output(tmp):
 
 def check_timeout(tmp):
     start = time.monotonic()
-    r = in_sandbox("bash", "-c", "sleep 4242 & sleep 4242", timeout=5)
+    r = in_sandbox("bash", "-c", "setsid sleep 4242 & sleep 4242 & sleep 4242",
+                   timeout=5)
     elapsed = time.monotonic() - start
     time.sleep(3)
 
-    # A timeout that only stops waiting would leave these processes running.
+    # A timeout that only stops waiting would leave these three running: one
+    # detached, one in the background and one in the foreground.
     count = ("import glob\n"
              "n = 0\n"
              "for f in glob.glob('/proc/[0-9]*/cmdline'):\n"
