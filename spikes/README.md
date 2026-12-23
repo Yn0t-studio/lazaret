@@ -16,12 +16,14 @@ It works in a temporary folder and creates one temporary sandbox, which it delet
 
 In Docker Desktop's settings, turn on **Enable host networking** and apply the change. OpenShell needs it in its default configuration.
 
-Then install OpenShell 0.1.14, the version this script was written for. Download the installer first, so you can read it before running it:
+Then install OpenShell **0.1.12**. Do not use a newer version on a Mac for now: since 0.1.13, OpenShell's releases [no longer include the Docker driver](https://github.com/ai-openshell/openshell/pull/6463), the program its gateway uses to control Docker. Without it, the gateway stops at startup with "no compute driver configured".
+
+Download the installer first, so you can read it before running it:
 
 ```shell
-curl -LsSf -o openshell-install.sh https://raw.githubusercontent.com/ai-openshell/openshell/v0.1.14/install.sh
+curl -LsSf -o openshell-install.sh https://raw.githubusercontent.com/ai-openshell/openshell/v0.1.12/install.sh
 less openshell-install.sh
-OPENSHELL_VERSION=v0.1.14 sh openshell-install.sh
+OPENSHELL_VERSION=v0.1.12 sh openshell-install.sh
 ```
 
 This also starts the OpenShell gateway, a background service that manages the sandboxes. Check that it responds:

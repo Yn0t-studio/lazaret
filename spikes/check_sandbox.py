@@ -206,7 +206,11 @@ def main():
     if missing:
         sys.exit(f"Not installed: {', '.join(missing)}")
     print(must("openshell", "--version").stdout.strip())
-    must("openshell", "status")
+    if run("openshell", "status").returncode != 0:
+        sys.exit("The OpenShell gateway isn't answering. Restart it with:\n"
+                 "  brew services restart nvidia/openshell/openshell\n"
+                 "If that doesn't help, read the end of its log:\n"
+                 "  tail -n 40 \"$(brew --prefix)/var/log/openshell/openshell-gateway.err.log\"")
 
     failures = 0
     with tempfile.TemporaryDirectory() as folder:
