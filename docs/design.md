@@ -1,8 +1,8 @@
 # Lazaret: design
 
-**Status:** approved for v1, no code written yet
-**Date:** 2026-12-22
-**Owner:** Yn0t-studio
+- **Status:** approved for v1, checking the sandbox (build step 1)
+- **Updated:** 2026-12-23
+- **Owner:** Yn0t-studio
 
 ## 1. Goal
 
@@ -110,7 +110,8 @@ The sandbox lasts for one session and is then deleted. After each review, its wo
 | Network | Closed, except for listed sites | Limits where data can be sent |
 | Shell | A fresh shell for each command | Timeouts are simpler; files persist, but `cd` and variables don't |
 | Model | OpenRouter first, Ollama through the same API | 16 GB limits the size of local models |
-| Language | Python | OpenShell has a Python SDK [2] |
+| Language | Python | Simple to read and change |
+| OpenShell access | The `openshell` command, not the Python SDK | Covers commands, timeouts, exit codes and file transfer with no extra dependency [2] |
 
 ## 5. Components
 
@@ -172,18 +173,18 @@ The agent keeps a `NOTES.md` file in the shared folder with decisions, progress 
 
 ## 7. To verify before building
 
-A throwaway script on the Mac mini, with no AI model, will answer these questions:
+A throwaway script on the Mac mini, [`spikes/check_sandbox.py`](../spikes/README.md), answers these questions without an AI model:
 
 | Question | If it fails |
 |---|---|
-| Does a command return its output, errors and exit code? | Use the OpenShell command line instead of the SDK |
+| Does a command return its output, errors and exit code? | Try the OpenShell Python SDK |
 | Can a command that hangs be stopped? | Restart the sandbox after a timeout |
 | Do files survive the trip in and out? | Transfer a single archive |
 | Are files listed in `.gitignore` copied too? | Turn off that filter, or tell the user what was skipped |
 | Is an unlisted website blocked? | Do not use OpenShell |
 | Is there enough memory left on 16 GB? | Lower the limits or use plain Docker |
 
-The SDK page shows a command being run and its output read, but does not mention timeouts, exit codes or file transfer [2]. Upload and download are documented for the command line [3].
+The OpenShell documentation describes exit codes, a timeout option, and file upload and download for its command-line tool [2]. The script checks that they work in practice.
 
 ## 8. Build order
 
@@ -209,5 +210,4 @@ Until step 3 is finished, the agent is used only with test files.
 ## Sources
 
 1. [OpenShell sandbox runtimes](https://docs.nvidia.com/openshell/how-it-works/sandboxes/runtimes)
-2. [OpenShell Python SDK](https://docs.nvidia.com/openshell/sdk/python)
-3. [OpenShell: manage sandboxes](https://docs.nvidia.com/openshell/how-it-works/sandboxes/overview)
+2. [OpenShell: manage sandboxes](https://docs.nvidia.com/openshell/how-it-works/sandboxes/overview)
