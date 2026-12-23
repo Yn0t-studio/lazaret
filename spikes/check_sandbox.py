@@ -60,10 +60,16 @@ def must(*args, timeout=120):
 
 
 def in_sandbox(*command, timeout=30):
-    """Run a command in the sandbox. OpenShell enforces `timeout`; the extra
-    30 seconds is a safety net in case OpenShell itself hangs."""
+    """Run a command in the sandbox.
+
+    Linux's `timeout` runs inside the sandbox, because OpenShell's own timeout
+    can leave processes running. It stops the command and its background
+    processes, and forces them to stop 2 seconds later if they ignore that.
+    The two longer timeouts are safety nets.
+    """
     return run("openshell", "sandbox", "exec", "--name", NAME, "--no-tty",
-               "--no-login-shell", "--timeout", str(timeout), "--", *command,
+               "--no-login-shell", "--timeout", str(timeout + 10), "--",
+               "timeout", "-k", "2", str(timeout), *command,
                timeout=timeout + 30)
 
 
