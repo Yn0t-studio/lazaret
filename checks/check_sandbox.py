@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Throwaway check: can OpenShell be Lazaret's sandbox on this machine?
+"""Check: can OpenShell be Lazaret's sandbox on this machine?
 
 Creates one temporary sandbox, answers the six questions in section 7 of
 docs/design.md, then deletes the sandbox. No AI model is involved.
 
-Usage: python3 spikes/check_sandbox.py
+Usage: python3 checks/check_sandbox.py
 """
 
 import hashlib

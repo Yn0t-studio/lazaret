@@ -1,10 +1,10 @@
-# Spikes
+# Checks
 
-A spike is a small throwaway experiment that answers a technical question. Nothing here is part of Lazaret itself.
+Scripts that check whether the tools Lazaret depends on work on your machine. They are not part of Lazaret itself, and they don't test its code.
 
 ## `check_sandbox.py`
 
-Checks whether OpenShell can be Lazaret's sandbox on a Mac with Apple Silicon. It answers the six questions in section 7 of the [design document](../docs/design.md).
+Checks whether OpenShell can be Lazaret's sandbox on a Mac with Apple Silicon. It answers the six questions in section 7 of the [design document](../docs/design.md). Run it on a new machine, and again before changing the OpenShell version.
 
 It works in a temporary folder and creates one temporary sandbox, which it deletes at the end. It never touches your own files, and no AI model is involved.
 
@@ -37,7 +37,7 @@ openshell status
 Keep your usual apps open, so the memory result is realistic. From the root of the repository:
 
 ```shell
-python3 spikes/check_sandbox.py
+python3 checks/check_sandbox.py
 ```
 
 The first run downloads container images and can take several minutes.

@@ -173,7 +173,7 @@ The agent keeps a `NOTES.md` file in the shared folder with decisions, progress 
 
 ## 7. To verify before building
 
-A throwaway script on the Mac mini, [`spikes/check_sandbox.py`](../spikes/README.md), answers these questions without an AI model:
+A script on the Mac mini, [`checks/check_sandbox.py`](../checks/README.md), answers these questions without an AI model:
 
 | Question | If it fails |
 |---|---|
