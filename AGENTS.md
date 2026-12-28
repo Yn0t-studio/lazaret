@@ -2,6 +2,11 @@
 
 Guidance for AI coding agents working in this repository.
 
+## Repository command discovery
+
+- For `/command ...`, check `.vibe/skills/<command>/SKILL.md` in this
+  repository before declaring the command unavailable.
+
 ## Spec-driven development workflow
 
 - Specs in `specs/NNN-name/spec.md` are the single source of truth. Plans and
