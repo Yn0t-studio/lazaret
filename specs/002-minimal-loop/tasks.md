@@ -2,7 +2,7 @@
 
 Each task maps to acceptance criteria (AC) in spec.md and ends with the suite green.
 
-- [ ] 1. Build the terminal-chat walking skeleton with non-secret
+- [x] 1. Build the terminal-chat walking skeleton with non-secret
   configuration, macOS Keychain retrieval, and an OpenRouter model wrapper.
   Files: `pyproject.toml`, `src/lazaret/__init__.py`,
   `src/lazaret/config.py`, `src/lazaret/secrets.py`,
