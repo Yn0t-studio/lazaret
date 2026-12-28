@@ -5,8 +5,10 @@ Spec: specs/002-minimal-loop/spec.md
 ## Approach
 
 Build a Python harness that runs on the Mac (outside the sandbox) and drives a
-model on OpenRouter through a terminal chat loop. The harness owns the
-OpenRouter key, enforces all limits, and writes the session log. The only tool
+model on OpenRouter through a terminal chat loop. The harness retrieves the
+OpenRouter key from macOS Keychain at runtime, keeps it in memory on the Mac,
+enforces all limits, and writes the session log. The key is never read from or
+written to a config file. The only tool
 in this spec is `shell`, which runs inside an OpenShell sandbox via the
 `openshell` CLI — the same mechanism proven in spec 001. The obvious
 alternative, letting the model call the OpenRouter API directly from inside the
@@ -27,9 +29,15 @@ surviving processes — OpenShell's own `--timeout` leaves processes behind.
 - New: `pyproject.toml` — project metadata, Python >= 3.11, dependency on
   `openai` (OpenAI-compatible client for OpenRouter).
 - New: `src/lazaret/__init__.py` — package marker.
-- New: `src/lazaret/config.py` — loads `.env` (OpenRouter key, model name) and
-  limits (30 steps, 120 s, 20 000 chars) from environment or defaults. The key
-  never leaves the Mac process.
+- New: `src/lazaret/config.py` — loads the model name and limits (30 steps,
+  120 s, 20 000 chars) from non-secret environment variables or defaults. It
+  obtains the OpenRouter key through `secrets.py`; the key never leaves the
+  Mac process.
+- New: `src/lazaret/secrets.py` — retrieves the OpenRouter key from macOS
+  Keychain with `/usr/bin/security`, using service `com.lazaret.openrouter`
+  and account `default`. It captures the result in memory, reports missing or
+  denied access without exposing the key, and never logs it or passes it to
+  the sandbox.
 - New: `src/lazaret/model.py` — thin async wrapper around the OpenAI client
   pointed at OpenRouter. Exposes `chat(messages, tools) -> response`.
 - New: `src/lazaret/sandbox.py` — `Sandbox` protocol plus `OpenShellSandbox`
@@ -55,9 +63,12 @@ surviving processes — OpenShell's own `--timeout` leaves processes behind.
 - New: `tests/test_sandbox.py` — integration test for `OpenShellSandbox.run`
   covering output/exit-code capture and timeout kill (marked slow, requires
   OpenShell installed).
-- New: `tests/test_config.py` — tests that the key is loaded from `.env` and
-  never written to the log.
-- New: `.env.example` — template showing required variables without values.
+- New: `tests/test_config.py` — tests non-secret model and limit settings.
+- New: `tests/test_secrets.py` — tests Keychain retrieval, missing/denied
+  access, and that the key is never written to logs or passed to the sandbox,
+  using a mocked `security` command.
+- Modified: `README.md` — documents the one-time Keychain item and possible
+  access prompt, without including real credentials.
 
 ## Data & interfaces
 
@@ -95,17 +106,24 @@ class Sandbox(Protocol):
 }
 ```
 
+**Keychain secret**: the OpenRouter key is stored as a macOS generic password
+with service `com.lazaret.openrouter` and account `default`. At startup,
+`secrets.py` runs `/usr/bin/security find-generic-password -s com.lazaret.openrouter -a default -w`
+with captured output and reads the key into memory. The key is passed directly
+to the model client; it is not read from `.env`, accepted from an environment
+variable, printed, logged, or passed to the sandbox. Missing items and denied
+Keychain access produce a clear error without including secret material.
+macOS may ask the user to approve access.
+
 **Session log**: JSON lines, one per event. Each line has `timestamp`,
 `event` (one of `user_message`, `model_response`, `tool_request`,
 `tool_result`, `limit_hit`), and a `data` object. Written to
 `~/.lazaret/logs/<ISO-timestamp>.log`. The OpenRouter key is never logged.
 
-**Config** (environment variables, loaded from `.env` in the working
-directory):
+**Config** (non-secret environment variables; no `.env` file is required):
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `OPENROUTER_API_KEY` | (required) | OpenRouter key, stays on the Mac |
 | `LAZARET_MODEL` | `openai/gpt-4o-mini` | OpenRouter model identifier |
 | `LAZARET_MAX_STEPS` | `30` | Step limit per task |
 | `LAZARET_COMMAND_TIMEOUT` | `120` | Seconds per shell command |
@@ -120,7 +138,8 @@ process PID. Deleted on `stop()`.
 
 | Test | Level | Acceptance criterion |
 |---|---|---|
-| `test_config.py`: key loaded from `.env`, absent from log lines | unit | AC2 |
+| `test_secrets.py`: Keychain retrieval succeeds with mocked `security`; missing/denied access fails without exposing the key; key is absent from logs and sandbox environment | unit | AC2 |
+| Manual on Mac mini: approve Keychain access and confirm the key is not printed, logged, or present in the sandbox | manual | AC2 |
 | `test_loop.py`: loop stops at 30 steps | unit | AC6 |
 | `test_loop.py`: tool result over 20 000 chars is truncated before going to the model | unit | AC7 |
 | `test_loop.py`: every step writes a log line | unit | AC8 |
@@ -131,11 +150,16 @@ process PID. Deleted on `stop()`.
 | Manual on Mac mini: start harness, type a message, see the reply | manual | AC1 |
 
 Unit tests use `pytest` with fake implementations of `Sandbox` and the model
-client — no network or OpenShell needed. Integration tests are marked
-`@pytest.mark.slow` and skipped when `openshell` is not on `PATH`.
+client, plus a mocked `security` command — no network, Keychain, or OpenShell
+needed. Integration tests are marked `@pytest.mark.slow` and skipped when
+`openshell` is not on `PATH`.
 
 ## Risks / open questions
 
+- **Keychain access**: the first retrieval may require macOS user approval;
+  headless use must preauthorize access or remain unsupported. The harness
+  fails clearly rather than falling back to a config file or environment
+  variable.
 - **Q1 (from spec): Which OpenRouter model?** The plan defaults to
   `openai/gpt-4o-mini` as a cheap, fast default configurable via
   `LAZARET_MODEL`. The spec's proposed approach — compare two or three models
