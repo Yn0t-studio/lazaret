@@ -27,7 +27,7 @@ Each task maps to acceptance criteria (AC) in spec.md and ends with the suite gr
   Done when: an OpenShell integration test on the Mac mini proves that an
   over-limit command and its descendants are stopped, `timed_out=True` is
   returned, and the full test suite passes (AC4).
-- [ ] 4. Define the `shell` tool and dispatch model tool requests through the
+- [x] 4. Define the `shell` tool and dispatch model tool requests through the
   agent loop. Files: `src/lazaret/tools.py`, `src/lazaret/loop.py`,
   `tests/test_loop.py`.
   Done when: unit tests with a fake model and sandbox prove that valid shell
