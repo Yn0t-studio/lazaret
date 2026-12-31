@@ -43,7 +43,7 @@ Each task maps to acceptance criteria (AC) in spec.md and ends with the suite gr
   `src/lazaret/loop.py`, `tests/test_loop.py`.
   Done when: unit tests prove the default truncation boundary and
   `LAZARET_MAX_RESULT_CHARS` override, and the full test suite passes (AC7).
-- [ ] 7. Record every task step as JSON lines in a session log outside the
+- [x] 7. Record every task step as JSON lines in a session log outside the
   shared folder without recording the OpenRouter key. Files:
   `src/lazaret/log.py`, `src/lazaret/loop.py`, `src/lazaret/cli.py`,
   `tests/test_loop.py`, `tests/test_secrets.py`.

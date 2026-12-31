@@ -1,15 +1,18 @@
 """Terminal chat: type a message, see the model's reply, /quit to exit.
 
-This is the walking skeleton of the harness. The agent loop, tools, limits
-and the session log arrive with the next tasks; here a message goes straight
-to the model and the reply comes straight back.
+The harness runs on the Mac: the OpenRouter key stays in this process, the
+model's shell requests run inside the OpenShell sandbox, and every step is
+recorded in a session log under ~/.lazaret/logs.
 """
 
 import asyncio
 import sys
 
 from .config import ConfigError, load_config
+from .log import SessionLog
+from .loop import Loop, StepLimitReached
 from .model import Model
+from .sandbox import OpenShellSandbox, SandboxError
 from .secrets import KeychainError, get_openrouter_key
 
 USER_PROMPT = "you> "
@@ -17,7 +20,7 @@ ASSISTANT_PROMPT = "lazaret> "
 QUIT_COMMANDS = ("/quit", "/exit")
 
 
-async def _chat(model):
+async def _chat(loop):
     messages = []
     print("Type a message and press Enter. Type /quit to exit.")
     while True:
@@ -32,16 +35,17 @@ async def _chat(model):
         if text in QUIT_COMMANDS:
             return
         messages.append({"role": "user", "content": text})
+        mark = len(messages)
         try:
-            message = await model.chat(messages)
-        except Exception as error:
-            messages.pop()  # keep the history consistent after a failure
-            print(f"lazaret: the model request failed: {error}",
-                  file=sys.stderr)
+            message = await loop.run(messages)
+        except StepLimitReached as error:
+            print(f"lazaret: {error}", file=sys.stderr)
             continue
-        reply = message.content or ""
-        messages.append({"role": "assistant", "content": reply})
-        print(f"{ASSISTANT_PROMPT}{reply}")
+        except Exception as error:
+            del messages[mark - 1:]  # roll back the failed exchange
+            print(f"lazaret: the request failed: {error}", file=sys.stderr)
+            continue
+        print(f"{ASSISTANT_PROMPT}{message.content or ''}")
 
 
 def main():
@@ -52,10 +56,23 @@ def main():
         print(f"lazaret: {error}", file=sys.stderr)
         return 1
     model = Model(api_key=key, model=config.model)
+    sandbox = OpenShellSandbox()
     try:
-        asyncio.run(_chat(model))
+        sandbox.start()
+    except SandboxError as error:
+        print(f"lazaret: {error}", file=sys.stderr)
+        return 1
+    log = SessionLog.create()
+    print(f"Session log: {log.path}")
+    try:
+        asyncio.run(_chat(Loop(model, sandbox, config, log)))
     except KeyboardInterrupt:
         print()
+    finally:
+        try:
+            sandbox.stop()
+        except SandboxError as error:
+            print(f"lazaret: {error}", file=sys.stderr)
     return 0
 
 

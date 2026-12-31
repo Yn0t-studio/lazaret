@@ -9,6 +9,7 @@ import subprocess
 import pytest
 
 from lazaret import secrets
+from lazaret.log import SessionLog
 from lazaret.secrets import ACCOUNT, SERVICE, KeychainError, get_openrouter_key
 
 FAKE_KEY = "sk-or-v1-fake-test-key"
@@ -103,3 +104,27 @@ def test_no_error_message_echoes_command_output(monkeypatch):
     with pytest.raises(KeychainError) as error:
         get_openrouter_key()
     assert FAKE_KEY not in str(error.value)
+
+
+def test_session_log_never_contains_the_key(monkeypatch, tmp_path):
+    # The key exists in this process, yet no event data may carry it into
+    # the log file, even if key-like variables sit in the environment.
+    monkeypatch.setenv("OPENROUTER_API_KEY", FAKE_KEY)
+    monkeypatch.setenv("LAZARET_OPENROUTER_KEY", FAKE_KEY)
+    fake_security(monkeypatch, 0, stdout=FAKE_KEY + "\n")
+    key = get_openrouter_key()
+
+    log = SessionLog.create(directory=tmp_path)
+    for event, data in [
+        ("user_message", {"content": "run ls"}),
+        ("model_response", {"content": "", "tool_calls": ["shell"]}),
+        ("tool_request", {"name": "shell", "arguments": '{"command": "ls"}'}),
+        ("tool_result", {"tool_call_id": "call_1",
+                         "content": '{"stdout": "file.txt"'}),
+        ("limit_hit", {"limit": "max_steps", "steps": 30}),
+    ]:
+        log.record(event, data)
+
+    written = log.path.read_text()
+    assert key not in written
+    assert FAKE_KEY not in written

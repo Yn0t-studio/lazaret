@@ -1,7 +1,9 @@
 """The agent loop: sends messages to the model, dispatches tool requests.
 
-The session log plugs in here. The loop only ever touches the sandbox
-through its run() method, so all commands stay inside the sandbox.
+The loop only ever touches the sandbox through its run() method, so all
+commands stay inside the sandbox. When a session log is attached, every
+step is recorded: the user message that starts the run, each model
+response, tool request and tool result, and any limit hit.
 """
 
 import json
@@ -16,10 +18,11 @@ class StepLimitReached(Exception):
 
 
 class Loop:
-    def __init__(self, model, sandbox, config):
+    def __init__(self, model, sandbox, config, log=None):
         self._model = model
         self._sandbox = sandbox
         self._config = config
+        self._log = log
 
     async def run(self, messages):
         """Run the conversation until the model answers without a tool request.
@@ -32,20 +35,45 @@ class Loop:
         step completes at config.max_steps, the loop stops by raising
         StepLimitReached instead of starting the next step.
         """
+        if self._log and messages and messages[-1].get("role") == "user":
+            self._log.record("user_message",
+                             {"content": messages[-1].get("content", "")})
         steps = 0
         while True:
             message = await self._model.chat(messages, TOOLS)
             steps += 1
             messages.append(message.model_dump(exclude_none=True))
+            if self._log:
+                self._log.record("model_response", {
+                    "content": message.content or "",
+                    "tool_calls": [call.function.name
+                                   for call in message.tool_calls or []],
+                })
             if not message.tool_calls:
                 return message
             for call in message.tool_calls:
+                if self._log:
+                    self._log.record("tool_request", {
+                        "name": call.function.name,
+                        "arguments": call.function.arguments,
+                    })
+                content = self._dispatch(call)
                 messages.append({
                     "role": "tool",
                     "tool_call_id": call.id,
-                    "content": self._dispatch(call),
+                    "content": content,
                 })
+                if self._log:
+                    self._log.record("tool_result", {
+                        "tool_call_id": call.id,
+                        "content": content,
+                    })
             if steps >= self._config.max_steps:
+                if self._log:
+                    self._log.record("limit_hit", {
+                        "limit": "max_steps",
+                        "steps": steps,
+                    })
                 raise StepLimitReached(
                     f"the task reached the {self._config.max_steps}-step "
                     "limit and was stopped")

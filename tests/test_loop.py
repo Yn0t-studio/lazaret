@@ -6,12 +6,14 @@ sandbox records the commands it receives. No network or OpenShell needed.
 
 import asyncio
 import json
+from datetime import datetime
 
 import pytest
 from openai.types.chat import ChatCompletionMessage, ChatCompletionMessageToolCall
 from openai.types.chat.chat_completion_message_tool_call import Function
 
 from lazaret.config import Config, load_config
+from lazaret.log import SessionLog
 from lazaret.loop import Loop, StepLimitReached, TRUNCATION_MARKER
 from lazaret.sandbox import Result
 from lazaret.tools import TOOLS
@@ -232,3 +234,60 @@ def test_result_limit_honors_LAZARET_MAX_RESULT_CHARS():
     content = run_one_tool_result(result_with_stdout(1_000), config=config)
     assert len(content) == 100
     assert content.endswith(TRUNCATION_MARKER)
+
+
+def read_log(log):
+    return [json.loads(line) for line in log.path.read_text().splitlines()]
+
+
+def test_every_step_is_logged_with_timestamp_event_and_data(tmp_path):
+    log = SessionLog.create(directory=tmp_path)
+    model = FakeModel([
+        assistant_tool_call("call_1", "shell", '{"command": "ls"}'),
+        assistant_text("done"),
+    ])
+    sandbox = FakeSandbox(Result(stdout="file.txt\n", stderr="",
+                                 exit_code=0, timed_out=False))
+    loop = Loop(model, sandbox, Config(), log)
+    asyncio.run(loop.run([{"role": "user", "content": "list files"}]))
+
+    lines = read_log(log)
+    assert [line["event"] for line in lines] == [
+        "user_message", "model_response", "tool_request", "tool_result",
+        "model_response",
+    ]
+    for line in lines:
+        assert set(line) == {"timestamp", "event", "data"}
+        datetime.fromisoformat(line["timestamp"])
+    assert lines[0]["data"] == {"content": "list files"}
+    assert lines[1]["data"] == {"content": "", "tool_calls": ["shell"]}
+    assert lines[2]["data"] == {"name": "shell",
+                                "arguments": '{"command": "ls"}'}
+    assert lines[3]["data"]["tool_call_id"] == "call_1"
+    assert json.loads(lines[3]["data"]["content"])["stdout"] == "file.txt\n"
+    assert lines[4]["data"] == {"content": "done", "tool_calls": []}
+
+
+def test_limit_hit_is_logged(tmp_path):
+    log = SessionLog.create(directory=tmp_path)
+    loop = Loop(EndlessToolModel(), FakeSandbox(), Config(max_steps=2), log)
+    with pytest.raises(StepLimitReached):
+        asyncio.run(loop.run([]))
+    lines = read_log(log)
+    assert lines[-1]["event"] == "limit_hit"
+    assert lines[-1]["data"] == {"limit": "max_steps", "steps": 2}
+
+
+def test_run_without_a_user_message_logs_no_user_message(tmp_path):
+    log = SessionLog.create(directory=tmp_path)
+    loop = Loop(FakeModel([assistant_text("hi")]), FakeSandbox(), Config(), log)
+    asyncio.run(loop.run([]))
+    assert [line["event"] for line in read_log(log)] == ["model_response"]
+
+
+def test_default_log_lands_under_home(monkeypatch, tmp_path):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    log = SessionLog.create()
+    assert log.path.parent == tmp_path / ".lazaret" / "logs"
+    log.record("user_message", {"content": "hi"})
+    assert log.path.exists()
