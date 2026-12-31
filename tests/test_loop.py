@@ -12,7 +12,7 @@ from openai.types.chat import ChatCompletionMessage, ChatCompletionMessageToolCa
 from openai.types.chat.chat_completion_message_tool_call import Function
 
 from lazaret.config import Config, load_config
-from lazaret.loop import Loop, StepLimitReached
+from lazaret.loop import Loop, StepLimitReached, TRUNCATION_MARKER
 from lazaret.sandbox import Result
 from lazaret.tools import TOOLS
 
@@ -198,3 +198,37 @@ def test_loop_returns_normally_when_the_model_answers_within_the_limit():
     ])
     message = run_loop(model, FakeSandbox(), [], config=Config(max_steps=2))
     assert message.content == "done"
+
+
+def result_with_stdout(size):
+    return Result(stdout="x" * size, stderr="", exit_code=0, timed_out=False)
+
+
+def run_one_tool_result(result, config=None):
+    """Run a single shell request, return the tool content the model saw."""
+    model = FakeModel([
+        assistant_tool_call("call_1", "shell", '{"command": "big"}'),
+        assistant_text("done"),
+    ])
+    run_loop(model, FakeSandbox(result), [], config=config)
+    return tool_messages(model.requests[1])[0]["content"]
+
+
+def test_result_at_the_default_limit_is_not_shortened():
+    overhead = len(json.dumps(result_with_stdout(0)))
+    content = run_one_tool_result(result_with_stdout(20_000 - overhead))
+    assert len(content) == 20_000
+    assert json.loads(content)["stdout"] == "x" * (20_000 - overhead)
+
+
+def test_result_over_the_default_limit_is_shortened():
+    content = run_one_tool_result(result_with_stdout(21_000))
+    assert len(content) == 20_000
+    assert content.endswith(TRUNCATION_MARKER)
+
+
+def test_result_limit_honors_LAZARET_MAX_RESULT_CHARS():
+    config = load_config(env={"LAZARET_MAX_RESULT_CHARS": "100"})
+    content = run_one_tool_result(result_with_stdout(1_000), config=config)
+    assert len(content) == 100
+    assert content.endswith(TRUNCATION_MARKER)

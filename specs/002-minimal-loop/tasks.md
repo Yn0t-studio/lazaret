@@ -38,7 +38,7 @@ Each task maps to acceptance criteria (AC) in spec.md and ends with the suite gr
   `src/lazaret/config.py`, `src/lazaret/loop.py`, `tests/test_loop.py`.
   Done when: a unit test proves that the loop stops at 30 steps by default
   and honors `LAZARET_MAX_STEPS`, and the full test suite passes (AC6).
-- [ ] 6. Shorten tool results longer than 20,000 characters before returning
+- [x] 6. Shorten tool results longer than 20,000 characters before returning
   them to the model. Files: `src/lazaret/config.py`,
   `src/lazaret/loop.py`, `tests/test_loop.py`.
   Done when: unit tests prove the default truncation boundary and

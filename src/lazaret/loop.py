@@ -1,13 +1,14 @@
 """The agent loop: sends messages to the model, dispatches tool requests.
 
-Result truncation and the session log plug in here. The loop only ever
-touches the sandbox through its run() method, so all commands stay inside
-the sandbox.
+The session log plugs in here. The loop only ever touches the sandbox
+through its run() method, so all commands stay inside the sandbox.
 """
 
 import json
 
 from .tools import TOOLS, ToolError, validate
+
+TRUNCATION_MARKER = "\n... [truncated]"
 
 
 class StepLimitReached(Exception):
@@ -61,4 +62,11 @@ class Loop:
             return json.dumps({"error": str(error)})
         result = self._sandbox.run(arguments["command"],
                                    self._config.command_timeout)
-        return json.dumps(result)
+        return self._shorten(json.dumps(result))
+
+    def _shorten(self, content):
+        """Keep a tool result within config.max_result_chars characters."""
+        limit = self._config.max_result_chars
+        if len(content) <= limit:
+            return content
+        return content[:limit - len(TRUNCATION_MARKER)] + TRUNCATION_MARKER
