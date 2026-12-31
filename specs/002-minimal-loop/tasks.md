@@ -14,7 +14,7 @@ Each task maps to acceptance criteria (AC) in spec.md and ends with the suite gr
   success, missing items, and denied access without exposing the key; the key
   is never written to configuration, logs, or the sandbox; and the full test
   suite passes (AC1, AC2).
-- [ ] 2. Implement the OpenShell sandbox lifecycle and command execution
+- [x] 2. Implement the OpenShell sandbox lifecycle and command execution
   with captured results and independent shells. Files:
   `src/lazaret/sandbox.py`, `tests/test_sandbox.py`.
   Done when: `start()`, `run()`, and `stop()` manage an empty, egress-denied
