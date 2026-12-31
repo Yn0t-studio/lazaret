@@ -64,9 +64,19 @@ def _run_cli(args, timeout):
             f"{timeout} s. Check the gateway with: openshell status") from None
 
 
+GATEWAY_HINT = """\
+The OpenShell gateway isn't answering. Restart it with:
+  brew services restart nvidia/openshell/openshell
+If that doesn't help, read the end of its log:
+  tail -n 40 "$(brew --prefix)/var/log/openshell/openshell-gateway.err.log\""""
+
+
 def _failure(result):
     output = (result.stderr or result.stdout).strip()
-    return output[-600:]
+    message = output[-600:]
+    if "gateway" in output.lower():
+        message += "\n" + GATEWAY_HINT
+    return message
 
 
 class OpenShellSandbox:

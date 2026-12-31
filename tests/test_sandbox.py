@@ -87,6 +87,22 @@ def test_start_failure_reports_the_cli_error(monkeypatch):
         OpenShellSandbox(name="test-box").start()
 
 
+def test_gateway_failure_includes_the_restart_hint(monkeypatch):
+    fake_cli(monkeypatch, returncode=1,
+             stderr="Error: failed to connect to gateway 'openshell' "
+                    "at https://localhost:1767")
+    with pytest.raises(SandboxError) as error:
+        OpenShellSandbox(name="test-box").start()
+    assert "brew services restart nvidia/openshell/openshell" in str(error.value)
+
+
+def test_other_failures_do_not_include_the_gateway_hint(monkeypatch):
+    fake_cli(monkeypatch, returncode=1, stderr="image not found")
+    with pytest.raises(SandboxError) as error:
+        OpenShellSandbox(name="test-box").start()
+    assert "brew services restart" not in str(error.value)
+
+
 def test_run_before_start_is_an_error(monkeypatch):
     fake_cli(monkeypatch)
     with pytest.raises(SandboxError, match="start"):
