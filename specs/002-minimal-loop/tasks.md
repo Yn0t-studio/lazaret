@@ -21,7 +21,7 @@ Each task maps to acceptance criteria (AC) in spec.md and ends with the suite gr
   sandbox; OpenShell integration tests on the Mac mini capture stdout, stderr,
   and exit code; tests prove that files persist while `cd` and variables do
   not; and the full test suite passes (AC3, AC5).
-- [ ] 3. Enforce the 120-second command timeout and kill surviving descendant
+- [x] 3. Enforce the 120-second command timeout and kill surviving descendant
   processes. Files: `src/lazaret/guard.py`, `src/lazaret/sandbox.py`,
   `tests/test_sandbox.py`.
   Done when: an OpenShell integration test on the Mac mini proves that an
