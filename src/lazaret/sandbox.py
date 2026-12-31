@@ -6,8 +6,9 @@ egress is blocked until a later spec allows specific sites. Each run() gets
 a fresh shell: files persist between calls, but cd and environment variables
 do not.
 
-Timeout enforcement that also kills surviving descendant processes arrives
-with the next task (guard.py); the --timeout passed here is a safety net.
+Every command runs under the guard script (guard.py), which enforces the
+timeout inside the sandbox and kills surviving descendant processes;
+OpenShell's own --timeout remains as a safety net.
 """
 
 import os
@@ -15,6 +16,8 @@ import shutil
 import subprocess
 import tempfile
 from typing import Protocol, TypedDict
+
+from .guard import GUARD, TIMEOUT_EXIT_CODE
 
 IMAGE = "python:3.13-slim"
 CPU = "2"
@@ -113,17 +116,19 @@ class OpenShellSandbox:
     def run(self, command, timeout):
         """Run a command in a fresh shell and capture the result.
 
-        timed_out is always False for now: enforcement with descendant
-        kill arrives with guard.py in the next task.
+        The guard enforces `timeout` seconds and kills surviving descendants;
+        it exits 124 when the command was stopped, reported as timed_out=True.
         """
         if not self._started:
             raise SandboxError("the sandbox is not started; call start() first")
         result = _run_cli(["sandbox", "exec", "--name", self.name, "--no-tty",
                            "--no-login-shell", "--timeout", str(timeout + 10),
-                           "--", "bash", "-c", command],
+                           "--", "python3", "-I", "-c", GUARD, str(timeout),
+                           "bash", "-c", command],
                           timeout=timeout + 30)
         return Result(stdout=result.stdout, stderr=result.stderr,
-                      exit_code=result.returncode, timed_out=False)
+                      exit_code=result.returncode,
+                      timed_out=result.returncode == TIMEOUT_EXIT_CODE)
 
     def stop(self):
         """Delete the sandbox. Does nothing if it was never started."""

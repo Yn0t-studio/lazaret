@@ -7,12 +7,15 @@ They create one temporary sandbox and delete it afterwards.
 """
 
 import os
+import shlex
 import shutil
 import subprocess
+import time
 
 import pytest
 
 from lazaret import sandbox as sandbox_module
+from lazaret.guard import GUARD
 from lazaret.sandbox import (IMAGE, OpenShellSandbox, Result, SandboxError)
 
 
@@ -130,6 +133,32 @@ def test_run_captures_stdout_stderr_and_exit_code(monkeypatch):
     assert command[command.index("--timeout") + 1] == "40"  # safety net
     assert kwargs["timeout"] == 60
 
+    python = command.index("python3")
+    assert command[python + 1:python + 3] == ["-I", "-c"]
+    assert command[python + 3] == GUARD
+    assert command[python + 4] == "30"  # the guard's timeout, in seconds
+
+
+def test_run_reports_the_guard_timeout(monkeypatch):
+    def responder(command):
+        if "exec" in command:
+            return subprocess.CompletedProcess(command, 124, stdout="",
+                                               stderr="")
+        return subprocess.CompletedProcess(command, 0, stdout="", stderr="")
+
+    fake_cli(monkeypatch, responder=responder)
+    box = OpenShellSandbox(name="test-box")
+    box.start()
+    result = box.run("sleep 4242", timeout=5)
+    assert result["exit_code"] == 124
+    assert result["timed_out"] is True
+
+
+def test_guard_becomes_subreaper_and_kills_descendants():
+    assert "prctl(36, 1" in GUARD  # PR_SET_CHILD_SUBREAPER
+    assert "SIGKILL" in GUARD
+    assert "124" in GUARD
+
 
 def test_stop_deletes_the_sandbox(monkeypatch):
     calls = fake_cli(monkeypatch)
@@ -210,3 +239,29 @@ def test_integration_egress_is_denied(box):
                      "urllib.request.urlopen('https://example.com', "
                      "timeout=10)\"", timeout=30)
     assert result["exit_code"] != 0
+
+
+@pytest.mark.slow
+@requires_openshell
+def test_integration_timeout_kills_the_command_and_its_descendants(box):
+    start = time.monotonic()
+    result = box.run("setsid sleep 4242 & sleep 4242 & sleep 4242", timeout=5)
+    elapsed = time.monotonic() - start
+    time.sleep(3)
+
+    # One detached, one background and one foreground sleeper: a timeout that
+    # only stopped waiting would leave all three running.
+    count = ("import glob\n"
+             "n = 0\n"
+             "for f in glob.glob('/proc/[0-9]*/cmdline'):\n"
+             "    try: n += open(f, 'rb').read() == b'sleep\\0' + b'4242\\0'\n"
+             "    except OSError: pass\n"
+             "print(n)")
+    left = box.run(f"python3 -c {shlex.quote(count)}", timeout=30)
+    survivors = (left["stdout"].strip() if left["exit_code"] == 0
+                 else "unknown")
+
+    assert result["timed_out"] is True
+    assert result["exit_code"] == 124
+    assert elapsed < 20
+    assert survivors == "0"
