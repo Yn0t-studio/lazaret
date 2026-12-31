@@ -1,7 +1,7 @@
 # Spec: Minimal loop
 
 - Number: 002
-- Status: draft
+- Status: implemented
 - Created: 2026-12-25
 - Backfilled from: docs/design.md sections 3, 4, 5, 6 and build order step 2
 
