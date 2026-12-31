@@ -11,8 +11,8 @@ import pytest
 from openai.types.chat import ChatCompletionMessage, ChatCompletionMessageToolCall
 from openai.types.chat.chat_completion_message_tool_call import Function
 
-from lazaret.config import Config
-from lazaret.loop import Loop
+from lazaret.config import Config, load_config
+from lazaret.loop import Loop, StepLimitReached
 from lazaret.sandbox import Result
 from lazaret.tools import TOOLS
 
@@ -153,3 +153,48 @@ def test_invalid_tool_requests_are_rejected_without_touching_the_sandbox(
     assert sandbox.calls == []
     content = json.loads(tool_messages(model.requests[1])[0]["content"])
     assert "error" in content
+
+
+class EndlessToolModel:
+    """Always requests another shell command, so only a limit stops the loop."""
+
+    def __init__(self):
+        self.requests = []
+
+    async def chat(self, messages, tools=None):
+        self.requests.append({"messages": list(messages), "tools": tools})
+        return assistant_tool_call(f"call_{len(self.requests)}", "shell",
+                                   '{"command": "true"}')
+
+
+def test_loop_stops_at_30_steps_by_default():
+    model = EndlessToolModel()
+    sandbox = FakeSandbox()
+    with pytest.raises(StepLimitReached):
+        run_loop(model, sandbox, [])
+    assert len(model.requests) == 30
+    assert len(sandbox.calls) == 30
+
+
+def test_loop_honors_the_configured_step_limit():
+    model = EndlessToolModel()
+    with pytest.raises(StepLimitReached):
+        run_loop(model, FakeSandbox(), [], config=Config(max_steps=3))
+    assert len(model.requests) == 3
+
+
+def test_loop_honors_LAZARET_MAX_STEPS():
+    model = EndlessToolModel()
+    config = load_config(env={"LAZARET_MAX_STEPS": "2"})
+    with pytest.raises(StepLimitReached):
+        run_loop(model, FakeSandbox(), [], config=config)
+    assert len(model.requests) == 2
+
+
+def test_loop_returns_normally_when_the_model_answers_within_the_limit():
+    model = FakeModel([
+        assistant_tool_call("call_1", "shell", '{"command": "true"}'),
+        assistant_text("done"),
+    ])
+    message = run_loop(model, FakeSandbox(), [], config=Config(max_steps=2))
+    assert message.content == "done"

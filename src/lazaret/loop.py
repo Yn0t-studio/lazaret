@@ -1,13 +1,17 @@
 """The agent loop: sends messages to the model, dispatches tool requests.
 
-Step limits (next task), result truncation and the session log plug in here.
-The loop only ever touches the sandbox through its run() method, so all
-commands stay inside the sandbox.
+Result truncation and the session log plug in here. The loop only ever
+touches the sandbox through its run() method, so all commands stay inside
+the sandbox.
 """
 
 import json
 
 from .tools import TOOLS, ToolError, validate
+
+
+class StepLimitReached(Exception):
+    """The task reached the configured step limit and was stopped."""
 
 
 class Loop:
@@ -22,9 +26,15 @@ class Loop:
         `messages` is a list of message dicts, appended in place with the
         assistant messages and tool results. Returns the final assistant
         message.
+
+        One step is one model call plus the tool requests it makes. When a
+        step completes at config.max_steps, the loop stops by raising
+        StepLimitReached instead of starting the next step.
         """
+        steps = 0
         while True:
             message = await self._model.chat(messages, TOOLS)
+            steps += 1
             messages.append(message.model_dump(exclude_none=True))
             if not message.tool_calls:
                 return message
@@ -34,6 +44,10 @@ class Loop:
                     "tool_call_id": call.id,
                     "content": self._dispatch(call),
                 })
+            if steps >= self._config.max_steps:
+                raise StepLimitReached(
+                    f"the task reached the {self._config.max_steps}-step "
+                    "limit and was stopped")
 
     def _dispatch(self, call):
         """Run one tool request and return the result as JSON text.

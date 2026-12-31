@@ -34,7 +34,7 @@ Each task maps to acceptance criteria (AC) in spec.md and ends with the suite gr
   requests execute in the sandbox, stdout, stderr, exit code, and timeout
   state return to the model, invalid arguments are rejected, and the full
   test suite passes (AC3, AC4, AC5).
-- [ ] 5. Stop each task when it reaches the configured 30-step limit. Files:
+- [x] 5. Stop each task when it reaches the configured 30-step limit. Files:
   `src/lazaret/config.py`, `src/lazaret/loop.py`, `tests/test_loop.py`.
   Done when: a unit test proves that the loop stops at 30 steps by default
   and honors `LAZARET_MAX_STEPS`, and the full test suite passes (AC6).
