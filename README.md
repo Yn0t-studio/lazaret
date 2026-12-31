@@ -5,9 +5,11 @@ folder. The harness stays on the Mac; the model acts only inside a sandbox.
 See [docs/design.md](docs/design.md) for the design and
 [specs/](specs) for the features being built.
 
-Current state: **spec 002 (minimal loop), task 1** — terminal chat with a
-model on OpenRouter. The `shell` tool, limits and the session log are the
-next tasks; until spec 003 lands, use the agent only with test files.
+Current state: **spec 002 (minimal loop) is implemented** — terminal chat
+with a model on OpenRouter, the `shell` tool running inside an OpenShell
+sandbox, limits (30 steps, 120 s per command, 20 000 characters per result)
+and a session log under `~/.lazaret/logs`. File handling arrives with spec
+003; until then, use the agent only with test files.
 
 ## Requirements
 
@@ -15,6 +17,8 @@ next tasks; until spec 003 lands, use the agent only with test files.
   harness does not run on other operating systems yet.
 - Python 3.11 or later.
 - An [OpenRouter](https://openrouter.ai) key.
+- [OpenShell 0.1.12](checks/README.md) with Docker Desktop running: the
+  harness creates one sandbox per session and deletes it on exit.
 
 ## Setup on the Mac mini
 
@@ -46,6 +50,10 @@ next tasks; until spec 003 lands, use the agent only with test files.
    Click **Allow** (or **Always Allow** to avoid the prompt in the future).
    If you deny access, Lazaret stops with a clear error rather than falling
    back to a less safe storage.
+
+   Startup creates an empty, egress-denied sandbox for the session and prints
+   the session log path. The model can then run shell commands in the
+   sandbox; the sandbox is deleted when you exit.
 
 4. Type a message and press Enter: the model's reply appears in the terminal.
    Type `/quit` (or press Ctrl-D) to exit.
@@ -80,4 +88,7 @@ pytest
 ```
 
 The unit tests mock the Keychain and the model: they need no network, no
-Keychain access and no OpenRouter key.
+Keychain access and no OpenRouter key. The OpenShell integration tests are
+marked `slow` and skip when `openshell` is not on PATH; run them on the Mac
+mini with `pytest -m slow` (the first run downloads images and takes
+minutes).
