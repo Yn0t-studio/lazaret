@@ -12,3 +12,6 @@ user-invocable: true
    status (met / partial / missing), and evidence (file, test, or behavior).
 3. Do not fix anything. For each gap, suggest the smallest change that would
    close it, and note whether it needs a code fix or a spec update.
+4. Roadmap sync: if every acceptance criterion is met, close the tracking
+   issue as completed (or tell the user to). Otherwise it stays open with
+   the gaps listed. Skip if the repo has no roadmap project.

@@ -14,3 +14,5 @@ user-invocable: true
 3. Keep tasks small enough to be one commit each, and order them so criteria
    land incrementally, a thin walking skeleton first.
 4. Every task ends with the test suite green. Do not start implementing.
+5. End by reminding: when implementation starts, the tracking issue's
+   roadmap Status moves to "Now". Skip if the repo has no roadmap project.

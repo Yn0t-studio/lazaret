@@ -15,3 +15,9 @@ user-invocable: true
    **[assumption]** so the user can confirm it.
 4. Do not write implementation code or a plan in this step.
 5. End by listing the sections the user should review before moving to /plan.
+6. Roadmap sync: once the spec file exists, create the tracking issue
+   "Spec NNN: <feature title>", body linking the spec folder and carrying
+   the acceptance criteria as a checklist. A matching roadmap draft, if
+   any, is converted into this issue (never duplicated), Status "Next".
+   If you cannot create issues, output the ready-to-paste issue body.
+   Skip if the repo has no roadmap project.
